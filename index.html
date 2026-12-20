@@ -116,11 +116,11 @@
                     class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500">
             </div>
 
-            <!-- List of saved projects from database -->
+            <!-- List of saved projects from local storage & database -->
             <div id="projectList" class="flex-1 overflow-y-auto p-2 space-y-1.5">
                 <div class="text-center text-slate-500 text-xs py-8">
                     <i class="fa-solid fa-spinner fa-spin text-lg mb-2"></i>
-                    <p>Loading database...</p>
+                    <p>Loading projects...</p>
                 </div>
             </div>
 
@@ -261,11 +261,14 @@
 </html>`;
 
         // Global State
+        const LOCAL_STORAGE_KEY = 'html_studio_projects_v1';
         let db = null;
         let auth = null;
         let currentUser = null;
         let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
         let currentProjectId = null;
+        let localProjects = [];
+        let dbProjects = [];
         let allProjects = [];
         let autoRunTimeout = null;
         let pendingDeleteId = null;
@@ -294,9 +297,22 @@
         codeEditor.value = DEFAULT_TEMPLATE;
         updatePreview();
 
+        // --- Update Database Status Badge ---
+        function updateDbStatus(isConnected, label) {
+            dbStatusDot.className = `w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-amber-500'}`;
+            dbStatusText.textContent = label;
+        }
+
         // --- Tab Switching Logic ---
         function switchTab(tab) {
-            if (tab === 'preview') {
+            if (tab === 'code') {
+                codePanel.classList.remove('hidden');
+                previewPanel.classList.add('hidden');
+                previewPanel.classList.remove('flex');
+
+                tabCodeBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition';
+                tabPreviewBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition';
+            } else {
                 updatePreview();
                 codePanel.classList.add('hidden');
                 previewPanel.classList.remove('hidden');
@@ -304,30 +320,61 @@
 
                 tabPreviewBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition';
                 tabCodeBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition';
-            } else {
-                previewPanel.classList.add('hidden');
-                previewPanel.classList.remove('flex');
-                codePanel.classList.remove('hidden');
-
-                tabCodeBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition';
-                tabPreviewBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition';
             }
         }
 
-        function updateDbStatus(connected, text) {
-            dbStatusText.textContent = text;
-            dbStatusDot.className = connected
-                ? 'w-2 h-2 rounded-full bg-emerald-500'
-                : 'w-2 h-2 rounded-full bg-rose-500';
+        // --- Load a Project into the Editor ---
+        function loadProject(proj) {
+            currentProjectId = proj.id;
+            projectNameInput.value = proj.name || 'Untitled Project';
+            codeEditor.value = proj.code || '';
+            updatePreview();
+            switchTab('code');
+            renderProjects();
+            toggleSidebar(false);
+            showToast(`Loaded "${proj.name || 'Untitled Project'}"`, 'info');
+        }
+
+        // --- Local Storage Helpers ---
+        function loadLocalProjects() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                localProjects = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                console.error('Failed to read localStorage:', e);
+                localProjects = [];
+            }
+            mergeAndRenderProjects();
+        }
+
+        function saveLocalProjects() {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localProjects));
+            } catch (e) {
+                console.error('Failed to write localStorage:', e);
+                showToast('Local storage is full or unavailable', 'error');
+            }
+        }
+
+        function mergeAndRenderProjects() {
+            const byId = new Map();
+            localProjects.forEach((p) => byId.set(p.id, { ...p, source: 'local' }));
+            dbProjects.forEach((p) => byId.set(p.id, { ...p, source: byId.has(p.id) ? 'both' : 'db' }));
+
+            allProjects = Array.from(byId.values());
+            allProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            renderProjects();
         }
 
         // --- Initialize Firebase Database & Authentication ---
         async function initDatabase() {
+            // Always load local storage projects first so offline mode works immediately
+            loadLocalProjects();
+
             try {
                 if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-                    updateDbStatus(false, 'Offline (No DB)');
-                    userIdDisplay.textContent = 'User ID: Offline';
-                    renderProjects();
+                    updateDbStatus(false, 'Local Only');
+                    userIdDisplay.textContent = 'Storage: Local';
                     return;
                 }
 
@@ -347,14 +394,13 @@
 
                 currentUser = auth.currentUser;
                 userIdDisplay.textContent = `User ID: ${currentUser?.uid || 'Unknown'}`;
-                updateDbStatus(true, 'Connected');
+                updateDbStatus(true, 'Local + DB');
                 subscribeToProjects();
             } catch (error) {
                 console.error('Database initialization failed:', error);
-                updateDbStatus(false, 'Offline');
-                userIdDisplay.textContent = 'User ID: Offline';
-                renderProjects();
-                showToast('Could not connect to database', 'error');
+                updateDbStatus(false, 'Local Only');
+                userIdDisplay.textContent = 'Storage: Local';
+                showToast('Using local storage (database offline)', 'info');
             }
         }
 
@@ -367,14 +413,12 @@
 
             // No orderBy or complex queries - sort in JS memory
             onSnapshot(projectsRef, (snapshot) => {
-                allProjects = [];
+                dbProjects = [];
                 snapshot.forEach((docSnap) => {
-                    allProjects.push({ id: docSnap.id, ...docSnap.data() });
+                    dbProjects.push({ id: docSnap.id, ...docSnap.data() });
                 });
 
-                // Sort newest updated first in memory
-                allProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-                renderProjects();
+                mergeAndRenderProjects();
             }, (error) => {
                 console.error('Error listening to projects:', error);
                 showToast('Failed to load projects from database', 'error');
@@ -385,11 +429,6 @@
         function renderProjects() {
             const filter = searchProjects.value.toLowerCase().trim();
             const filtered = allProjects.filter(p => (p.name || 'Untitled').toLowerCase().includes(filter));
-
-            if (!currentUser) {
-                projectList.innerHTML = `<div class="text-center text-slate-500 text-xs py-6 px-2">Database is not connected.</div>`;
-                return;
-            }
 
             if (filtered.length === 0) {
                 projectList.innerHTML = `
@@ -404,6 +443,11 @@
             filtered.forEach((proj) => {
                 const isActive = proj.id === currentProjectId;
                 const dateStr = proj.updatedAt ? new Date(proj.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                const sourceBadge = proj.source === 'db'
+                    ? '<span class="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">DB</span>'
+                    : proj.source === 'both'
+                        ? '<span class="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Synced</span>'
+                        : '<span class="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">Local</span>';
 
                 const item = document.createElement('div');
                 item.className = `group flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition border ${
@@ -414,7 +458,7 @@
 
                 item.innerHTML = `
                     <div class="flex-1 min-w-0 pr-2">
-                        <div class="text-xs font-medium truncate">${escapeHtml(proj.name || 'Untitled Project')}</div>
+                        <div class="text-xs font-medium truncate flex items-center">${escapeHtml(proj.name || 'Untitled Project')}${sourceBadge}</div>
                         <div class="text-[10px] text-slate-400 mt-0.5">${dateStr}</div>
                     </div>
                     <button class="delete-btn opacity-70 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-rose-600/20 hover:text-rose-400 transition" title="Delete project">
@@ -434,58 +478,69 @@
                 projectList.appendChild(item);
             });
         }
-
-        // --- Load Project into Editor ---
-        function loadProject(proj) {
-            currentProjectId = proj.id;
-            projectNameInput.value = proj.name || 'Untitled Project';
-            codeEditor.value = proj.code || '';
-            updatePreview();
-            renderProjects();
-            showToast(`Loaded "${proj.name}"`, 'success');
-
-            // Close sidebar on mobile after selecting
-            if (window.innerWidth < 768) {
-                toggleSidebar(false);
-            }
-        }
-
-        // --- Save Project to Database ---
+        // --- Save Project to Local Storage & Database ---
         async function saveProject() {
-            if (!currentUser || !db) {
-                showToast('Database not ready yet', 'error');
-                return;
-            }
-
             const name = projectNameInput.value.trim() || 'Untitled Project';
             const code = codeEditor.value;
             const now = Date.now();
 
-            try {
-                const projectsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects');
-
-                if (currentProjectId) {
-                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', currentProjectId);
-                    await updateDoc(docRef, { name, code, updatedAt: now });
-                } else {
-                    const newDoc = await addDoc(projectsRef, { name, code, createdAt: now, updatedAt: now });
-                    currentProjectId = newDoc.id;
-                }
-
-                // Flash saved indicator
-                saveIndicator.classList.remove('opacity-0');
-                setTimeout(() => saveIndicator.classList.add('opacity-0'), 2000);
-                showToast('Saved to database!', 'success');
-            } catch (error) {
-                console.error('Error saving project:', error);
-                showToast('Failed to save project', 'error');
+            // 1. Always save locally first
+            if (!currentProjectId) {
+                currentProjectId = 'local_' + now;
             }
+
+            const existingLocalIdx = localProjects.findIndex(p => p.id === currentProjectId);
+            const localRecord = {
+                id: currentProjectId,
+                name,
+                code,
+                createdAt: existingLocalIdx >= 0 ? (localProjects[existingLocalIdx].createdAt || now) : now,
+                updatedAt: now
+            };
+
+            if (existingLocalIdx >= 0) {
+                localProjects[existingLocalIdx] = localRecord;
+            } else {
+                localProjects.push(localRecord);
+            }
+            saveLocalProjects();
+            mergeAndRenderProjects();
+
+            // 2. Also sync to cloud database if connected
+            let syncedToDb = false;
+            if (currentUser && db) {
+                try {
+                    const projectsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects');
+
+                    if (!currentProjectId.startsWith('local_')) {
+                        const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', currentProjectId);
+                        await updateDoc(docRef, { name, code, updatedAt: now });
+                    } else {
+                        const newDoc = await addDoc(projectsRef, { name, code, createdAt: now, updatedAt: now });
+                        // Update local record ID to match the database ID
+                        const idx = localProjects.findIndex(p => p.id === currentProjectId);
+                        if (idx >= 0) {
+                            localProjects[idx].id = newDoc.id;
+                            saveLocalProjects();
+                        }
+                        currentProjectId = newDoc.id;
+                    }
+                    syncedToDb = true;
+                } catch (error) {
+                    console.error('Error syncing project to database:', error);
+                }
+            }
+
+            // Flash saved indicator
+            saveIndicator.classList.remove('opacity-0');
+            setTimeout(() => saveIndicator.classList.add('opacity-0'), 2000);
+            showToast(syncedToDb ? 'Saved locally & to database!' : 'Saved to local storage!', 'success');
         }
 
         // --- Delete Project ---
         function openDeleteModal(id, name) {
             pendingDeleteId = id;
-            document.getElementById('modalMessage').textContent = `Are you sure you want to permanently delete "${name || 'this project'}" from the database?`;
+            document.getElementById('modalMessage').textContent = `Are you sure you want to permanently delete "${name || 'this project'}"?`;
             confirmModal.classList.remove('hidden');
             confirmModal.classList.add('flex');
         }
@@ -497,19 +552,27 @@
         }
 
         async function confirmDelete() {
-            if (!pendingDeleteId || !currentUser || !db) return;
+            if (!pendingDeleteId) return;
 
             try {
-                const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', pendingDeleteId);
-                await deleteDoc(docRef);
+                // Remove from local storage
+                localProjects = localProjects.filter(p => p.id !== pendingDeleteId);
+                saveLocalProjects();
+
+                // Remove from database if connected
+                if (currentUser && db && !pendingDeleteId.startsWith('local_')) {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', pendingDeleteId);
+                    await deleteDoc(docRef);
+                }
 
                 if (currentProjectId === pendingDeleteId) {
                     currentProjectId = null;
                 }
+                mergeAndRenderProjects();
                 showToast('Project deleted', 'info');
             } catch (error) {
                 console.error('Error deleting project:', error);
-                showToast('Failed to delete project', 'error');
+                showToast('Failed to delete project from database', 'error');
             } finally {
                 closeDeleteModal();
             }
