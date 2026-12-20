@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML Compiler & Cloud Studio</title>
+    <!-- Load Tailwind CSS for responsive, modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter & Fira Code fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Load Font Awesome for UI icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbars for code editor and sidebar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        #codeEditor {
+            tab-size: 4;
+            -moz-tab-size: 4;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-800 border-b border-slate-700 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-10">
+        <!-- Brand & Sidebar Toggle -->
+        <div class="flex items-center gap-3">
+            <button id="toggleSidebarBtn" class="p-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition" title="Toggle Project Library">
+                <i class="fa-solid fa-folder-open"></i>
+            </button>
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shadow-lg">
+                    <i class="fa-solid fa-code text-white text-sm"></i>
+                </div>
+                <span class="font-bold text-sm sm:text-base tracking-tight hidden sm:inline">HTML Studio</span>
+            </div>
+        </div>
+
+        <!-- Project Name Input -->
+        <div class="flex-1 max-w-xs mx-2">
+            <input type="text" id="projectNameInput" value="Untitled Project" placeholder="Project name..."
+                class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 rounded-lg px-3 py-1.5 text-sm text-white outline-none transition">
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2">
+            <!-- Database Status Badge -->
+            <div id="dbStatus" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs text-slate-400">
+                <span id="dbStatusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span id="dbStatusText">Connecting...</span>
+            </div>
+
+            <button id="newBtn" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs sm:text-sm font-medium transition flex items-center gap-1.5" title="Create new blank file">
+                <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">New</span>
+            </button>
+
+            <input type="file" id="fileInput" accept=".html,.htm,.txt" class="hidden">
+            <button id="openFileBtn" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs sm:text-sm font-medium transition flex items-center gap-1.5" title="Open an HTML file from your device">
+                <i class="fa-solid fa-folder-open"></i> <span class="hidden sm:inline">Open</span>
+            </button>
+
+            <button id="saveBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 shadow-md" title="Save to Database">
+                <i class="fa-solid fa-cloud-arrow-up"></i> <span>Save</span>
+            </button>
+
+            <button id="runBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition flex items-center gap-1.5 shadow-md" title="Run / Refresh Preview">
+                <i class="fa-solid fa-play"></i> <span class="hidden sm:inline">Run</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Area -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- Left Sidebar: Cloud Database Library -->
+        <aside id="sidebar" class="w-64 sm:w-72 bg-slate-800 border-r border-slate-700 flex flex-col shrink-0 transition-all duration-300 absolute md:relative inset-y-0 left-0 z-20 -translate-x-full md:translate-x-0">
+            <div class="p-3 border-b border-slate-700 flex items-center justify-between">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                    <i class="fa-solid fa-database text-indigo-400"></i> Saved Projects
+                </h2>
+                <button id="closeSidebarBtn" class="md:hidden p-1 text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Search bar for projects -->
+            <div class="p-2 border-b border-slate-700">
+                <input type="text" id="searchProjects" placeholder="Filter projects..."
+                    class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500">
+            </div>
+
+            <!-- List of saved projects from database -->
+            <div id="projectList" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+                <div class="text-center text-slate-500 text-xs py-8">
+                    <i class="fa-solid fa-spinner fa-spin text-lg mb-2"></i>
+                    <p>Loading database...</p>
+                </div>
+            </div>
+
+            <!-- Sidebar Footer -->
+            <div class="p-3 border-t border-slate-700 bg-slate-800/50 text-[11px] text-slate-400">
+                <div class="flex items-center justify-between mb-1">
+                    <span>Auto-run Preview</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="autoRunToggle" class="sr-only peer" checked>
+                        <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                </div>
+                <p id="userIdDisplay" class="truncate opacity-60" title="Your session ID">User ID: ...</p>
+            </div>
+        </aside>
+
+        <!-- Mobile Overlay when sidebar is open -->
+        <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-10 hidden md:hidden"></div>
+
+        <!-- Main Web App Workspace: Tabbed Code & Preview -->
+        <main id="mainWorkspace" class="flex-1 flex flex-col overflow-hidden bg-slate-900">
+
+            <!-- Tab Bar Navigation -->
+            <div class="bg-slate-800 border-b border-slate-700 px-3 pt-2 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-1">
+                    <button id="tabCodeBtn" class="px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition">
+                        <i class="fa-brands fa-html5 text-orange-500"></i> Code Editor
+                    </button>
+                    <button id="tabPreviewBtn" class="px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition">
+                        <i class="fa-solid fa-eye text-emerald-400"></i> Preview
+                    </button>
+                </div>
+
+                <!-- Right-side Tab Actions -->
+                <div class="flex items-center gap-3 pb-1.5 text-xs text-slate-400">
+                    <span id="saveIndicator" class="text-[11px] text-emerald-400 opacity-0 transition-opacity duration-300">Saved</span>
+                    <button id="copyCodeBtn" class="hover:text-white transition flex items-center gap-1" title="Copy HTML to clipboard">
+                        <i class="fa-regular fa-copy"></i> <span class="hidden sm:inline">Copy</span>
+                    </button>
+                    <button id="downloadBtn" class="hover:text-white transition flex items-center gap-1" title="Download as .html file">
+                        <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">Export</span>
+                    </button>
+                    <button id="fullscreenBtn" class="hover:text-white transition flex items-center gap-1" title="Toggle Fullscreen">
+                        <i id="fullscreenIcon" class="fa-solid fa-expand"></i> <span class="hidden sm:inline">Fullscreen</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Code Editor Tab Panel -->
+            <section id="codePanel" class="flex-1 flex flex-col overflow-hidden bg-slate-900">
+                <textarea id="codeEditor" spellcheck="false" placeholder="Write your HTML, CSS, and JavaScript here..."
+                    class="flex-1 w-full bg-slate-900 text-slate-100 font-mono text-xs sm:text-sm p-4 outline-none resize-none leading-relaxed"></textarea>
+            </section>
+
+            <!-- Live Preview Tab Panel -->
+            <section id="previewPanel" class="flex-1 flex-col overflow-hidden bg-white hidden">
+                <!-- Sandboxed iframe for safe live preview -->
+                <iframe id="previewFrame" sandbox="allow-scripts allow-modals allow-forms allow-same-origin" class="flex-1 w-full h-full border-0 bg-white"></iframe>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Custom Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal (No native confirm/alert) -->
+    <div id="confirmModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl shadow-2xl max-w-sm w-full p-5">
+            <h3 id="modalTitle" class="text-base font-semibold text-white mb-2">Confirm Action</h3>
+            <p id="modalMessage" class="text-sm text-slate-300 mb-5">Are you sure you want to proceed?</p>
+            <div class="flex justify-end gap-2">
+                <button id="modalCancelBtn" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-medium text-white transition">Cancel</button>
+                <button id="modalConfirmBtn" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-sm font-medium text-white transition">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Default starter template for new projects
+        const DEFAULT_TEMPLATE = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 90vh;
+            margin: 0;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #1e293b;
+        }
+        .card {
+            background: white;
+            padding: 2rem 3rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        button {
+            background: #4f46e5;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-top: 1rem;
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.96); }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Hello, HTML Studio! 🚀</h1>
+        <p>Edit this code and click <b>Save</b> to store it in the database.</p>
+        <button onclick="greet()">Click Me</button>
+    </div>
+
+    <script>
+        function greet() {
+            const btn = document.querySelector('button');
+            btn.textContent = 'It works! ✨';
+            btn.style.background = '#10b981';
+        }
+    <\/script>
+</body>
+</html>`;
+
+        // Global State
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let currentProjectId = null;
+        let allProjects = [];
+        let autoRunTimeout = null;
+        let pendingDeleteId = null;
+
+        // DOM Elements
+        const codeEditor = document.getElementById('codeEditor');
+        const previewFrame = document.getElementById('previewFrame');
+        const projectNameInput = document.getElementById('projectNameInput');
+        const projectList = document.getElementById('projectList');
+        const searchProjects = document.getElementById('searchProjects');
+        const autoRunToggle = document.getElementById('autoRunToggle');
+        const saveIndicator = document.getElementById('saveIndicator');
+        const dbStatusDot = document.getElementById('dbStatusDot');
+        const dbStatusText = document.getElementById('dbStatusText');
+        const userIdDisplay = document.getElementById('userIdDisplay');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarOverlay = document.getElementById('sidebarOverlay');
+        const confirmModal = document.getElementById('confirmModal');
+        const tabCodeBtn = document.getElementById('tabCodeBtn');
+        const tabPreviewBtn = document.getElementById('tabPreviewBtn');
+        const codePanel = document.getElementById('codePanel');
+        const previewPanel = document.getElementById('previewPanel');
+        const mainWorkspace = document.getElementById('mainWorkspace');
+
+        // Initialize UI with default code
+        codeEditor.value = DEFAULT_TEMPLATE;
+        updatePreview();
+
+        // --- Tab Switching Logic ---
+        function switchTab(tab) {
+            if (tab === 'preview') {
+                updatePreview();
+                codePanel.classList.add('hidden');
+                previewPanel.classList.remove('hidden');
+                previewPanel.classList.add('flex');
+
+                tabPreviewBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition';
+                tabCodeBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition';
+            } else {
+                previewPanel.classList.add('hidden');
+                previewPanel.classList.remove('flex');
+                codePanel.classList.remove('hidden');
+
+                tabCodeBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg bg-slate-900 text-white border-t border-l border-r border-slate-700 flex items-center gap-2 transition';
+                tabPreviewBtn.className = 'px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 border-t border-l border-r border-transparent flex items-center gap-2 transition';
+            }
+        }
+
+        function updateDbStatus(connected, text) {
+            dbStatusText.textContent = text;
+            dbStatusDot.className = connected
+                ? 'w-2 h-2 rounded-full bg-emerald-500'
+                : 'w-2 h-2 rounded-full bg-rose-500';
+        }
+
+        // --- Initialize Firebase Database & Authentication ---
+        async function initDatabase() {
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                    updateDbStatus(false, 'Offline (No DB)');
+                    userIdDisplay.textContent = 'User ID: Offline';
+                    renderProjects();
+                    return;
+                }
+
+                const firebaseConfig = typeof __firebase_config === 'string'
+                    ? JSON.parse(__firebase_config)
+                    : __firebase_config;
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                userIdDisplay.textContent = `User ID: ${currentUser?.uid || 'Unknown'}`;
+                updateDbStatus(true, 'Connected');
+                subscribeToProjects();
+            } catch (error) {
+                console.error('Database initialization failed:', error);
+                updateDbStatus(false, 'Offline');
+                userIdDisplay.textContent = 'User ID: Offline';
+                renderProjects();
+                showToast('Could not connect to database', 'error');
+            }
+        }
+
+        // --- Real-time Database Sync (RULE 1 & RULE 2) ---
+        function subscribeToProjects() {
+            if (!currentUser || !db) return;
+
+            // Strict path: /artifacts/{appId}/users/{userId}/{collectionName}
+            const projectsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects');
+
+            // No orderBy or complex queries - sort in JS memory
+            onSnapshot(projectsRef, (snapshot) => {
+                allProjects = [];
+                snapshot.forEach((docSnap) => {
+                    allProjects.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                // Sort newest updated first in memory
+                allProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                renderProjects();
+            }, (error) => {
+                console.error('Error listening to projects:', error);
+                showToast('Failed to load projects from database', 'error');
+            });
+        }
+
+        // --- Render Sidebar Project List ---
+        function renderProjects() {
+            const filter = searchProjects.value.toLowerCase().trim();
+            const filtered = allProjects.filter(p => (p.name || 'Untitled').toLowerCase().includes(filter));
+
+            if (!currentUser) {
+                projectList.innerHTML = `<div class="text-center text-slate-500 text-xs py-6 px-2">Database is not connected.</div>`;
+                return;
+            }
+
+            if (filtered.length === 0) {
+                projectList.innerHTML = `
+                    <div class="text-center text-slate-500 text-xs py-8 px-2">
+                        <i class="fa-regular fa-folder-open text-2xl mb-2 opacity-50"></i>
+                        <p>${filter ? 'No matching projects found.' : 'No saved projects yet. Click Save to store your work!'}</p>
+                    </div>`;
+                return;
+            }
+
+            projectList.innerHTML = '';
+            filtered.forEach((proj) => {
+                const isActive = proj.id === currentProjectId;
+                const dateStr = proj.updatedAt ? new Date(proj.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+                const item = document.createElement('div');
+                item.className = `group flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition border ${
+                    isActive
+                        ? 'bg-indigo-600/20 border-indigo-500/50 text-white'
+                        : 'bg-slate-900/50 border-transparent hover:bg-slate-700/60 text-slate-300'
+                }`;
+
+                item.innerHTML = `
+                    <div class="flex-1 min-w-0 pr-2">
+                        <div class="text-xs font-medium truncate">${escapeHtml(proj.name || 'Untitled Project')}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">${dateStr}</div>
+                    </div>
+                    <button class="delete-btn opacity-70 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-rose-600/20 hover:text-rose-400 transition" title="Delete project">
+                        <i class="fa-regular fa-trash-can text-xs"></i>
+                    </button>
+                `;
+
+                // Load project on click
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.delete-btn')) {
+                        openDeleteModal(proj.id, proj.name);
+                        return;
+                    }
+                    loadProject(proj);
+                });
+
+                projectList.appendChild(item);
+            });
+        }
+
+        // --- Load Project into Editor ---
+        function loadProject(proj) {
+            currentProjectId = proj.id;
+            projectNameInput.value = proj.name || 'Untitled Project';
+            codeEditor.value = proj.code || '';
+            updatePreview();
+            renderProjects();
+            showToast(`Loaded "${proj.name}"`, 'success');
+
+            // Close sidebar on mobile after selecting
+            if (window.innerWidth < 768) {
+                toggleSidebar(false);
+            }
+        }
+
+        // --- Save Project to Database ---
+        async function saveProject() {
+            if (!currentUser || !db) {
+                showToast('Database not ready yet', 'error');
+                return;
+            }
+
+            const name = projectNameInput.value.trim() || 'Untitled Project';
+            const code = codeEditor.value;
+            const now = Date.now();
+
+            try {
+                const projectsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects');
+
+                if (currentProjectId) {
+                    const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', currentProjectId);
+                    await updateDoc(docRef, { name, code, updatedAt: now });
+                } else {
+                    const newDoc = await addDoc(projectsRef, { name, code, createdAt: now, updatedAt: now });
+                    currentProjectId = newDoc.id;
+                }
+
+                // Flash saved indicator
+                saveIndicator.classList.remove('opacity-0');
+                setTimeout(() => saveIndicator.classList.add('opacity-0'), 2000);
+                showToast('Saved to database!', 'success');
+            } catch (error) {
+                console.error('Error saving project:', error);
+                showToast('Failed to save project', 'error');
+            }
+        }
+
+        // --- Delete Project ---
+        function openDeleteModal(id, name) {
+            pendingDeleteId = id;
+            document.getElementById('modalMessage').textContent = `Are you sure you want to permanently delete "${name || 'this project'}" from the database?`;
+            confirmModal.classList.remove('hidden');
+            confirmModal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteId = null;
+            confirmModal.classList.add('hidden');
+            confirmModal.classList.remove('flex');
+        }
+
+        async function confirmDelete() {
+            if (!pendingDeleteId || !currentUser || !db) return;
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'html_projects', pendingDeleteId);
+                await deleteDoc(docRef);
+
+                if (currentProjectId === pendingDeleteId) {
+                    currentProjectId = null;
+                }
+                showToast('Project deleted', 'info');
+            } catch (error) {
+                console.error('Error deleting project:', error);
+                showToast('Failed to delete project', 'error');
+            } finally {
+                closeDeleteModal();
+            }
+        }
+
+        // --- Live Preview Runner ---
+        function updatePreview() {
+            previewFrame.srcdoc = codeEditor.value;
+        }
+
+        // --- Utilities ---
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-700 text-slate-100'
+            };
+
+            toast.className = `px-4 py-2.5 rounded-lg shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function toggleSidebar(force) {
+            const isOpen = !sidebar.classList.contains('-translate-x-full');
+            const shouldOpen = typeof force === 'boolean' ? force : !isOpen;
+
+            if (shouldOpen) {
+                sidebar.classList.remove('-translate-x-full');
+                sidebarOverlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                sidebarOverlay.classList.add('hidden');
+            }
+        }
+
+        // --- Event Listeners ---
+        tabCodeBtn.addEventListener('click', () => switchTab('code'));
+        tabPreviewBtn.addEventListener('click', () => switchTab('preview'));
+
+        document.getElementById('runBtn').addEventListener('click', () => switchTab('preview'));
+        document.getElementById('saveBtn').addEventListener('click', saveProject);
+
+        // Open actual file from device
+        const fileInput = document.getElementById('fileInput');
+        document.getElementById('openFileBtn').addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                currentProjectId = null;
+                projectNameInput.value = file.name.replace(/\.[^/.]+$/, '');
+                codeEditor.value = event.target.result;
+                updatePreview();
+                switchTab('code');
+                renderProjects();
+                showToast(`Loaded "${file.name}"`, 'success');
+            };
+            reader.onerror = () => {
+                showToast('Failed to read file', 'error');
+            };
+            reader.readAsText(file);
+            fileInput.value = '';
+        });
+
+        document.getElementById('newBtn').addEventListener('click', () => {
+            currentProjectId = null;
+            projectNameInput.value = 'Untitled Project';
+            codeEditor.value = DEFAULT_TEMPLATE;
+            updatePreview();
+            switchTab('code');
+            renderProjects();
+            showToast('Started new project', 'info');
+        });
+
+        document.getElementById('toggleSidebarBtn').addEventListener('click', () => toggleSidebar());
+        document.getElementById('closeSidebarBtn').addEventListener('click', () => toggleSidebar(false));
+        sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
+
+        document.getElementById('modalCancelBtn').addEventListener('click', closeDeleteModal);
+        document.getElementById('modalConfirmBtn').addEventListener('click', confirmDelete);
+
+        searchProjects.addEventListener('input', renderProjects);
+
+        // Live typing auto-run debounce
+        codeEditor.addEventListener('input', () => {
+            if (!autoRunToggle.checked) return;
+            clearTimeout(autoRunTimeout);
+            autoRunTimeout = setTimeout(updatePreview, 400);
+        });
+
+        // Support Tab key indentation inside editor
+        codeEditor.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const start = codeEditor.selectionStart;
+                const end = codeEditor.selectionEnd;
+                codeEditor.value = codeEditor.value.substring(0, start) + '    ' + codeEditor.value.substring(end);
+                codeEditor.selectionStart = codeEditor.selectionEnd = start + 4;
+            }
+            // Ctrl+S / Cmd+S shortcut to save
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                saveProject();
+            }
+        });
+
+        // Copy code to clipboard (iframe-safe execCommand)
+        document.getElementById('copyCodeBtn').addEventListener('click', () => {
+            codeEditor.select();
+            document.execCommand('copy');
+            showToast('Code copied to clipboard!', 'success');
+        });
+
+        // Export as .html file
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const filename = (projectNameInput.value.trim() || 'index').replace(/[^a-z0-9-_]/gi, '_') + '.html';
+            const blob = new Blob([codeEditor.value], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // Fullscreen toggle for the main workspace (hides top bar & sidebar, keeps tabs & toolbar)
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const fullscreenIcon = document.getElementById('fullscreenIcon');
+
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                if (mainWorkspace.requestFullscreen) {
+                    mainWorkspace.requestFullscreen().catch(() => showToast('Fullscreen blocked by browser', 'error'));
+                } else {
+                    showToast('Fullscreen not supported', 'error');
+                }
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) {
+                fullscreenIcon.className = 'fa-solid fa-compress';
+            } else {
+                fullscreenIcon.className = 'fa-solid fa-expand';
+            }
+        });
+
+        // Start database connection
+        initDatabase();
+    </script>
+</body>
+</html>
